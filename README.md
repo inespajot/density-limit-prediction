@@ -79,13 +79,17 @@ All models use the same splits:
 
 - **Greenwald limit:** no training. The score is the Greenwald fraction, using the latest density, plasma current and minor radius:
 
-  $$f_G = \frac{n}{I_p / (\pi a^2)}$$
+$$
+f_G = \frac{n}{I_p / (\pi a^2)}
+$$
 
-- **Logistic regression:** uses the logarithm of the latest value of each signal, plus how much it changed across the full window and across its last 5 samples. With logarithms, a weighted sum becomes a power law, the same form as the Greenwald limit.
-- **Boosted trees:** use the same inputs, but can learn thresholds and combinations of signals.
-- **CNN:** two convolutional layers that look for short patterns in the signals (e.g. sudden rise in density)
-- **TCN:** four blocks of dilated convolutions over longer histories.
-- **GRU:** two recurrent layers that read each window in time order, and remember what came before.
+- **Logistic regression -** uses the logarithm of the latest value of each signal, plus how much it changed across the full window and across its last 5 samples. With logarithms, a weighted sum becomes a power law, the same form as the Greenwald limit.
+- **Boosted trees -** use the same inputs, but can learn thresholds and combinations of signals.
+- **CNN -** two convolutional layers that look for short patterns in the signals (e.g. sudden rise in density)
+- **TCN -** four blocks of dilated convolutions over longer histories.
+- **GRU -** two recurrent layers that read each window in time order, and remember what came before.
+
+
 | Network | Structure | Parameters |
 |---|---|---|
 | CNN | 2 convolutional layers (32, 64 filters) → average over time → dense layer | ~9,700 |
@@ -107,9 +111,11 @@ A discharge raises an alarm if any of its windows scores above a threshold. In e
 
 ### 6. Evaluating the models
 
-**1. Events caught** discharges with an alarm in the 200 ms before the density limit begins, out of 73.
-**2. False alarms:** the percentage of normal discharges with at least one alarm.
-**3. Warning time:** the median time between the first alarm in that 200 ms and the start of the density limit.
+**1. Events caught -** discharges with an alarm in the 200 ms before the density limit begins, out of 73.
+
+**2. False alarms -** the percentage of normal discharges with at least one alarm.
+
+**3. Warning time -** the median time between the first alarm in that 200 ms and the start of the density limit.
 
 I scored by discharge because one discharge contains multiple windows, so a low false alarm rate per window may still mean many interrupted discharges. What matters in reality is whether a discharge gets a correct warning. 
 
@@ -133,6 +139,6 @@ Events caught out of 73, with the false alarm rate on normal discharges in brack
 
 Clearly, splitting by day makes a big difference, because when days are shared, the boosted trees and networks catch many more events, suggesting that a large part of the original success came from models reecognising the day. The neural networks do not beat the boosted trees. A problem may be that 78 density limit discharges may not be enough data for the networks to accurately learn from. The Greenwald limit catches the fewest number of events here, because many discharges reach the density limit well below it. 
 
-I think these are the main limitarions: the events are all from 2000-2009, yet the majority of the normal discharges are from 2014-2016. The models could still be picking up on differences between those years, even when I split by day. Furthermore, there are only 8 event days, and the results vary a lot between them. . 7 of the 73 events start too early to have 100 ms of history, so they count as missed.
+I think these are the main limitarions: the events are all from 2000-2009, yet the majority of the normal discharges are from 2014-2016. The models could still be picking up on differences between those years, even when I split by day. Furthermore, there are only 8 event days, and the results vary a lot between them. 7/73 events start too early to have 100 ms of history, so they count as missed.
 
 I do not think that better architectures alone would beat the trees. They could potentially close the gap, but the only events they have to learn from are from 8 days, so a bigger network would mostly have more room to memorise those days. If anything, I think the networks should be smaller, since the TCN was originally designed for 500 ms of history and now only sees 100 ms. The comparison is also not completely fair yet, because the trees are given how much each signal changed, while the networks have to work that out from the raw signals. Next, I would like to give the networks the same inputs as the trees, add the Greenwald fraction, and average over several random seeds. More event days would probably help the most, but that would require a different dataset.
