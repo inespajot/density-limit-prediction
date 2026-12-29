@@ -16,3 +16,6 @@ desktop.ini
 # Generated experiment artifacts (configs remain tracked separately)
 open-density-limit-database/outputs/experiments/
 open-density-limit-database/outputs/experiment_summary.csv
+
+.venv/
+open-density-limit-database/outputs/cv/

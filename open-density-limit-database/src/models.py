@@ -152,26 +152,6 @@ def build_gru(window_size, feature_number, parameters=None):
     return keras.Model(inputs=inputs, outputs=outputs, name="gru")
 
 
-def compile_model(model, learning_rate, classification_threshold):
-    model.compile(
-        optimizer=keras.optimizers.legacy.Adam(learning_rate=learning_rate),
-        loss="binary_crossentropy",
-        metrics=[
-            keras.metrics.AUC(name="roc_auc"),
-            keras.metrics.AUC(name="pr_auc", curve="PR"),
-            keras.metrics.Precision(
-                name="precision", thresholds=classification_threshold
-            ),
-            keras.metrics.Recall(
-                name="recall",
-                thresholds=classification_threshold,
-            ),
-        ],
-    )
-
-    return model
-
-
 def build_model(name, window_size, feature_number, model_parameters=None):
     if name == "cnn":
         return build_cnn(window_size, feature_number, model_parameters)
@@ -183,3 +163,50 @@ def build_model(name, window_size, feature_number, model_parameters=None):
         return build_gru(window_size, feature_number, model_parameters)
 
     raise ValueError(f"Unsupported model {name!r}")
+
+
+def run_network(name, X_train, y_train, X_val, y_val, X_test, seed, epochs):
+    """Train network and score the validation and test windows"""
+
+    keras.backend.clear_session()
+    keras.utils.set_random_seed(seed)
+
+    # scale using training data only
+    mean = X_train.mean((0, 1))
+    std = X_train.std((0, 1))
+    X_train = (X_train - mean) / std
+    X_val = (X_val - mean) / std
+    X_test = (X_test - mean) / std
+
+    model = build_model(name, X_train.shape[1], X_train.shape[2])
+    model.compile(
+        optimizer=keras.optimizers.Adam(1e-3),
+        loss="binary_crossentropy",
+        metrics=[keras.metrics.AUC(name="pr_auc", curve="PR")],
+    )
+
+    # positives are rare so they get a bigger weight
+    class_weight = {0: 1.0, 1: float((y_train == 0).sum() / y_train.sum())}
+
+    early_stopping = keras.callbacks.EarlyStopping(
+        monitor="val_pr_auc",
+        mode="max",
+        patience=5,
+        restore_best_weights=True,
+    )
+
+    model.fit(
+        X_train,
+        y_train,
+        validation_data=(X_val, y_val),
+        epochs=epochs,
+        batch_size=256,
+        class_weight=class_weight,
+        callbacks=[early_stopping],
+        verbose=0,
+    )
+
+    val_scores = model.predict(X_val, batch_size=2048, verbose=0).ravel()
+    test_scores = model.predict(X_test, batch_size=2048, verbose=0).ravel()
+
+    return val_scores, test_scores
