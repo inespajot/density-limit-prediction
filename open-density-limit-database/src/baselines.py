@@ -6,7 +6,7 @@ from sklearn.preprocessing import StandardScaler
 
 from src.preprocessing import features
 
-baselines = ["greenwald", "logistic", "boosting"]
+BASELINES = ["greenwald", "logistic", "boosting"]
 
 
 def greenwald_fraction(X):

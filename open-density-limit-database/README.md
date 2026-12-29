@@ -50,7 +50,7 @@ Same for the neural networks (this will take a while!):
 python -m src.cross_validate --split day --models cnn gru tcn
 ```
 
-Use `--split discharge` instead to compare with splitting by discharge only, no day involved:
+Use `--split discharge` instead to compare with splitting by discharge only, no day involved.
 
 Then score everything and make the plots:
 
