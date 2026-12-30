@@ -30,7 +30,7 @@ None of these signals directly measure the edge temperature or radiated power, s
 
 * Typical discharge lasts 1.18s
 * Binary target: `density_limit_phase` x &isin; {0,1}
-* 3, 598 positive (`density_limit_phase ==1`) timepoints (~1.36% of the data)
+* 3,598 positive (`density_limit_phase ==1`) timepoints (~1.36% of the data)
 * 78 discharges that reach the density limit. In 73 of them the start is visible, and 5 are already in the density limit phase when the data begins.
 * `discharge_ID` identifies a complete discharge, while `time` gives the sample time within it.
 * All 78 density limit discharges are from 2000-2009, but only 3 of the 2,255 normal discharges are.
@@ -41,7 +41,7 @@ None of these signals directly measure the edge temperature or radiated power, s
 
 ## Prediction Task
 - Positive target is defined as `density_limit_phase==1`
-- Input: Previous 10 samples for the six signals (~100ms). This was to balance the tradoff between feeding the models more information but decreasing the number of usable events.
+- Input: Previous 10 samples for the six signals (~100ms). This was to balance the tradeoff between feeding the models more information but decreasing the number of usable events.
 
 | History (ms) | Usable events (of 73) |
 |---|---|
@@ -123,6 +123,7 @@ Alarms more than 200 ms before an event are not counted as either caught or fals
 ## Results
 
 ![Events caught when splitting by discharge and by day](open-density-limit-database/outputs/shot_vs_day.png)
+
 Note: I only ran each model with one random seed, so small differences between models might not mean much.
 
 Events caught out of 73:
@@ -138,7 +139,7 @@ Events caught out of 73:
 
 The false alarm rates did not stay at exactly 2% on unseen days, ranging from 1.9% to 3.4%, so the number of events caught is not a perfectly even comparison.
 
-Clearly, splitting by day makes a big difference, because when days are shared, the boosted trees and networks catch many more events. This suggests that models partly recognise the day, although the two splits do also train on different sets of events. The neural networks do not beat the boosted trees. A problem may be that 66 density limit discharges may not be enough data for the networks to accurately learn from. The Greenwald limit catches the fewest number of events at this false alarm rate, meaning it separates these events poorly from normal discharges. This could be because many discharges reach the density limit well below it. 
+Clearly, splitting by day makes a big difference, because when days are shared, the boosted trees and networks catch many more events. This suggests that models partly recognise the day, although the two splits do also train on different sets of events. The neural networks do not beat the boosted trees. A problem may be that each round only trains on events from five days, which may not be enough for the networks to learn from. The Greenwald limit catches the fewest number of events at this false alarm rate, meaning it separates these events poorly from normal discharges.
 
 ### Are the alarms well timed?
 
@@ -159,34 +160,37 @@ The boosted trees' alarm is on for 47% of windows in the last 200 ms before the 
 
 ## What signals do the trees need?
 
-To see which signals matter, I hid one signal at a time, trained the trees again without it, and counted how many events they still caught. I also ran a control. I repeated this with five random groupings of the days, because the result depends on which days are used for training and testing.
+To see which signals matter, I hid one signal at a time, trained the trees again without it, and counted how many events they still caught. I also ran a control with all six signals. I repeated this with five random groupings of the days, because the result depends on which days are used for training and testing.
 
 ![Events caught after hiding each signal](open-density-limit-database/outputs/signals_removed.png)
+
 A dot is one randomised set of days, while the bar is the average of the five. The dashed line is the average with the six signals.
 
-With all six signals, the trees caught 40 events on average (ranging from 38-43 events). Plasma current and density matter most; without them, the average fell to 21-24 events. This makes sense, because they both appear in the Greenwald limit. Furthermore, the Toroidal field matters; without it, the average falls to 32. While the field does affect $q$, it is also a machine setting that differs between event days, so this could be due to the physics or recognition of the day. The data cannot help me determine which is true. Lastly, elongation, minor radius, and triangularity added very little. Removing them changes the average less than the spread between the splits.
+With all six signals, the trees caught 40 events on average (ranging from 38-43 events). Plasma current and density matter most; without them, the average fell to 21-24 events. This makes sense, because they both appear in the Greenwald limit. Furthermore, the toroidal field matters; without it, the average falls to 32. While the field does affect $q$, it is also a machine setting that differs between event days, so this could be due to the physics or recognition of the day. The data cannot help me determine which is true. Lastly, elongation, minor radius, and triangularity added very little. Removing them changes the average less than the spread between the splits.
 
 ## Why do results vary between days?
 
-![Greenwald fraction and change in current on each event day](open-density-limit-database/outputs/event_days.png)
+![Events caught by the boosted trees on each unseen day](open-density-limit-database/outputs/caught_by_day.png)
 
 The trees caught 0/10 events on 6 August 2009. Three of the events have too little history (<100 ms) to be caught by any model, so a fairer comparison would be 0/7. The rest of the events began at a low Greenwald fraction (the lowest median of the eight days), so did not look dangerous. 
+
+![Greenwald fraction and change in current on each event day](open-density-limit-database/outputs/event_days.png)
 
 To test whether the days that the trees had trained on mattered, I repeated the test over five day splits:
 | Was 20 August 2009, the only other 2009 event day, in the training set? | Splits | Events caught on 6 August 2009 |
 |---|---|---|
 | No (used for validation) | 3 | 0, 0, 0 |
 | Yes | 2 | 5, 4 |
-
-![Greenwald fraction in normal and density limit discharges](open-density-limit-database/outputs/greenwald_overlap.png)
  
 This is only five splits, but it suggests that the trees need to have seen similar discharges and do not generalise well to new conditions.
 
-On the June 2000 and 2001 days, where the trees performed at their best, the current was already falling before the density limit began. The trees may not have predicted the event, but simply noticed that the current was already changing. I hid the change in current and retrained them. They still caught 39 discharges on average, so were not only relying on the currrent signal. The range was wide (25-47), so this was not conclusive.
+On the June 2000 and 2001 days, where the trees performed at their best, the current was already falling before the density limit began. The trees may not have predicted the event, but simply noticed that the current was already changing. I hid the change in current and retrained them. They still caught 39 discharges on average, so were not only relying on the change in currrent. The range was wide (25-47), so this was not conclusive.
 
 ## Why does the Greenwald limit perform so badly?
 
 The Greenwald limit caught only 2 of the 73 events. The main reason is that the density limit and normal discharges overlap. Events begin at a median Greenwald fraction of only 0.43 (far below 1), and 30% of normal discharges will go above 0.43 at some point without reaching the density limit. To keep false alarms near 2%, the alarm had to be set at about 0.66,  and only 4 of the 73 events began above that. A lower alarm level would have caught more events, but it would also have stopped many normal discharges.
+
+![Greenwald fraction in normal and density limit discharges](open-density-limit-database/outputs/greenwald_overlap.png)
 
 The Greenwald limit only uses density, plasma current and minor radius. The density limit is also thought to depend on how the plasma edge cools, which is affected by heating power and impurities. Two discharges with the same Greenwald fraction could therefore behave differently. I could not test this, because the dataset does not include heating power, impurities or edge temperature.
 
@@ -202,6 +206,10 @@ There are only 8 event days, and results vary a lot between them. The boosted tr
 
 #### Short histories
 7/73 events start too early to have 100 ms of history, so they count as missed. The most any model could catch is 66.
+
+## Conclusion
+
+On this dataset, the models could only partly predict density limits, and none are reliable enough to act as a warning system. Boosted trees did best, while the neural networks had weak predictive power on unseen days, probably because they had too few event days to learn from. How the data was split mattered as much as the choice of model, so more varied data is likely to help more than larger networks.
 
 ## Next Steps
 
