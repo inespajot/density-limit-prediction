@@ -1,28 +1,20 @@
 # Density Limit Prediction
 
 ## My Aims
-I was interested in seeing whether I could train models to accurately predict density limits using recent plasma measurements. I have drawn Alcator C-Mod tokamak data from the [**MIT Open Density Limit Database**](https://github.com/MIT-PSFC/open_density_limit_database) which was released to the public for pedagogical purposes. Andrew D. Maris included `demo.ipynb` in the repo which supports the investigation of time-point stability classification through the use of a linear support vector machine (SVM). I have drawn on this notebook to build and compare (simple) boosted trees and neural networks from (even simpler) baselines. Boosted trees caught the most events, but their performance dropped sharply on unseen days: from 65 of 73 events when training and testing shared days, to 41 of 73 when they did not.
+I was interested in seeing whether I could train models to accurately predict density limits using recent plasma measurements. I have drawn Alcator C-Mod tokamak data from the [**MIT Open Density Limit Database**](https://github.com/MIT-PSFC/open_density_limit_database) which was released to the public for pedagogical purposes. Andrew D. Maris included `demo.ipynb` in the repo which supports the investigation of time-point stability classification through the use of a linear support vector machine. I have drawn on this notebook to build and compare (simple) boosted trees and neural networks from (even simpler) baselines. Boosted trees caught the most events, but their performance dropped sharply on unseen days: from 65 of 73 events when training and testing shared days, to 41 of 73 when they did not. Every density limit discharge is from 2000-2009, while almost all the normal ones are from 2014-2016, so the models may be partly recognising the era.
 
 
 ## Attribution
 Citation: Maris, A. D., Rea, C., Trevisan, G. L., & the Alcator C-Mod Team. The Open Density Limit Database. MIT Plasma Science and Fusion Center (2025).
 
 ## (Brief) Background 
-- Fusion power density scales as $n^2$ at fixed temperature, so tokamaks benefit from operating at high density.
-- However, excessively high density cools the plasma edge and increases radiative losses. 
-- The current profile then contracts, which can destabilize MHD modes and trigger a disruption.
-- The Greenwald limit is widely used as an empirical estimate of the operating boundary [1]:
+Fusion power density scales as $n^2$ at fixed temperature, so tokamaks benefit from operating at high density. However, excessively high density cools the plasma edge and increases radiative losses. The current profile then contracts, which can destabilize MHD modes and trigger a disruption. The Greenwald limit is widely used as an empirical estimate of the operating boundary [1]:
 
 ```math
 n_G = \frac{I_p}{\pi a^2}
 ```
 
-  where $n_G$ is the line-averaged density limit ($10^{20}\ \text{m}^{-3}$), $I_p$ is the plasma current (MA), and $a$ is the minor radius (m).
-
-
-- This scaling omits heating power, impurity content, and edge conditions, and plasmas can exceed it or disrupt below it.
-
-[1] M. Greenwald, "Density limits in toroidal plasmas," *Plasma Phys. Control. Fusion* **44**, R27 (2002).
+  where $n_G$ is the line-averaged density limit ($10^{20}\ \text{m}^{-3}$), $I_p$ is the plasma current (MA), and $a$ is the minor radius (m). This scaling omits heating power, impurity content, and edge conditions, and plasmas can exceed it or disrupt below it.
 
 ## Dataset
 
@@ -41,6 +33,11 @@ The file `DL_DataFrame.csv` includes:
 * 3, 598 positive (`density_limit_phase ==1`) timepoints (~1.36% of the data)
 * 78 discharges that reach the density limit. In 73 of them the start is visible, and 5 are already in the density limit phase when the data begins.
 * `discharge_ID` identifies a complete discharge, while `time` gives the sample time within it.
+* All 78 density limit discharges are from 2000-2009, but only 3 of the 2,255 normal discharges are.
+
+![Discharges per year](open-density-limit-database/outputs/data_by_year.png)
+
+
 
 ## Prediction Task
 - Positive target is defined as `density_limit_phase==1`
@@ -143,9 +140,37 @@ The false alarm rates did not stay at exactly 2% on unseen days, ranging from 1.
 
 Clearly, splitting by day makes a big difference, because when days are shared, the boosted trees and networks catch many more events. This suggests that models partly recognise the day, although the two splits do also train on different sets of events. The neural networks do not beat the boosted trees. A problem may be that 66 density limit discharges may not be enough data for the networks to accurately learn from. The Greenwald limit catches the fewest number of events at this false alarm rate, meaning it separates these events poorly from normal discharges. This could be because many discharges reach the density limit well below it. 
 
-I think these are the main limitations: the events are all from 2000-2009, yet the majority of the normal discharges are from 2014-2016. The models could still be picking up on differences between those years, even when I split by day. Furthermore, there are only 8 event days, and the results vary a lot between them. 7/73 events start too early to have 100 ms of history, so they count as missed.
+### Are the alarms well timed?
 
-I do not think that better architectures alone would beat the trees. They could potentially close the gap, but the only events they have to learn from are from 8 days, so a bigger network would mostly have more room to memorise those days. If anything, I think the networks should be smaller, since the TCN was originally designed for 500 ms of history and now only sees 100 ms. The comparison is also not completely fair yet, because the trees are given how much each signal changed, while the networks have to work that out from the raw signals. Next, I would like to give the networks the same inputs as the trees, add the Greenwald fraction, and average over several random seeds. More event days would probably help the most, but that would require a different dataset.
+The percentages are shares of windows in density limit discharges, split by day. All the models raise alarms more often close to the limit than earlier on. The Greenwald limit and logistic regression have no early alarms, but they also rarely raise an alarm at all.
 
-#### AI Help
-I used Codex & Claude to critique my methodology, explore the data, and code.
+| Model | Alarm on, last 200 ms | Alarm on, earlier | Events with an early alarm (of 34) |
+|---|---|---|---|
+| Greenwald limit | 1% | 0% | 0 |
+| Logistic regression | 6% | 0% | 0 |
+| Boosted trees | 47% | 5% | 8 |
+| CNN | 23% | 4% | 5 |
+| TCN | 31% | 5% | 8 |
+| GRU | 20% | 2% | 3 |
+
+![Alarm timing](open-density-limit-database/outputs/alarm_timing.png)
+
+The boosted trees' alarm is on for 47% of windows in the last 200 ms before the density limit, compared with 5% of earlier windows in the same group of discharges. This suggests they respond to the limit approaching, not just to the type of discharge. However, of the 34 events with data from more than 200 ms before the limit, 8 also set off an alarm that early.
+
+## Limitations
+
+#### Different years
+All the events are from 2000-2009, but all except 3 of the normal discharges are from 2014-2016. Splitting by day does not fix this. The false alarm rates also mostly describe 2014-2016 discharges. Testing this properly would need more normal discharges from 2000-2009.
+
+#### Very few event days
+There are only 8 event days, and results vary a lot between them. The boosted trees caught 7 of 7 events on one day and 0 of 10 on another (6 August 2009). None of the other models caught any events on that day either, so it may differ from the others.
+
+#### Short histories
+7/73 events start too early to have 100 ms of history, so they count as missed. The most any model could catch is 66.
+
+## Next Steps
+
+I do not think that better architectures alone would beat the trees. They could potentially close the gap, but the only events they have to learn from are from 8 days, so a bigger network would mostly have more room to memorise those days. If anything, I think the networks should be smaller, since the TCN was originally designed for 500 ms of history and now only sees 100 ms. The comparison is also not completely fair yet, because the trees are given how much each signal changed, while the networks have to work that out from the raw signals. Next, I would like to give the networks the same inputs as the trees, add the Greenwald fraction, and average over several random seeds.  More event days, and normal discharges from the same years, would probably help the most, but that would require a different dataset.
+
+## Citations
+[1] M. Greenwald, "Density limits in toroidal plasmas," *Plasma Phys. Control. Fusion* **44**, R27 (2002).

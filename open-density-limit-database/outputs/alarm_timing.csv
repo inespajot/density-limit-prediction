@@ -1,0 +1,7 @@
+model,alarm_on_last_200ms_percent,alarm_on_earlier_percent,events_with_early_alarm,events_with_earlier_data
+Greenwald limit,1.1,0.0,0,34
+Logistic regression,5.5,0.0,0,34
+Boosted trees,47.1,5.0,8,34
+CNN,22.6,3.6,5,34
+TCN,30.6,5.2,8,34
+GRU,19.8,1.8,3,34
