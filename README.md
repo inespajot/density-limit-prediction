@@ -8,13 +8,13 @@ I was interested in seeing whether I could train models to accurately predict de
 Citation: Maris, A. D., Rea, C., Trevisan, G. L., & the Alcator C-Mod Team. The Open Density Limit Database. MIT Plasma Science and Fusion Center (2025).
 
 ## (Brief) Background 
-Fusion power density scales as $n^2$ at fixed temperature, so tokamaks benefit from operating at high density. However, excessively high density cools the plasma edge and increases radiative losses. The current profile then contracts, which can destabilize MHD modes and trigger a disruption. The Greenwald limit is widely used as an empirical estimate of the operating boundary [1]:
+Fusion power density scales as $n^2$ at fixed temperature, so tokamaks benefit from operating at high density. However, pushing the density too high can end the discharge, because radiated power scales roughly as $P_{\text{rad}} \sim n_e n_Z L_Z(T_e)$, so raising the density increases losses and cools the plasma edge.  For light impurities, the cooling rate $L_Z$ can increase as the edge cools, so the process can run away. A colder edge is more resistive, so the current channel shrinks. This steepens the current gradient near the $q=2$ surface, which can destabilise tearing modes and trigger a disruption. The Greenwald limit is widely used as an empirical estimate of the operating boundary [1]:
 
 ```math
 n_G = \frac{I_p}{\pi a^2}
 ```
 
-  where $n_G$ is the line-averaged density limit ($10^{20}\ \text{m}^{-3}$), $I_p$ is the plasma current (MA), and $a$ is the minor radius (m). This scaling omits heating power, impurity content, and edge conditions, and plasmas can exceed it or disrupt below it.
+  where $n_G$ is the line-averaged density limit ($10^{20}\ \text{m}^{-3}$), $I_p$ is the plasma current (MA), and $a$ is the minor radius (m). This scaling omits heating power, impurity content, and edge conditions, so that plasmas can exceed it or disrupt below it. That makes the question of whether other signals can predict the density limit an important one.
 
 ## Dataset
 
@@ -22,12 +22,12 @@ The file `DL_DataFrame.csv` includes:
 * 264,385 timepoints from 2,333 discharges
 * A ~0.01s sampling period 
 * 6 input signals:
-  * `density`
-  * `plasma_current`
-  * `elongation`
-  * `minor_radius`
-  * `toroidal_B_field`
-  * `triangularity`
+  * `density` - drives radiation and edge cooling
+  * `plasma_current`, `minor_radius` - set the average current density
+  * `elongation`, `toroidal_B_field`,`triangularity` - affect the safety factor $q$ and thus the magnetohydrodynamic stability.
+
+None of these signals directly measure the edge temperature or radiated power, so the models will only "see" edge collapses indirectly.
+
 * Typical discharge lasts 1.18s
 * Binary target: `density_limit_phase` x &isin; {0,1}
 * 3, 598 positive (`density_limit_phase ==1`) timepoints (~1.36% of the data)
@@ -41,7 +41,7 @@ The file `DL_DataFrame.csv` includes:
 
 ## Prediction Task
 - Positive target is defined as `density_limit_phase==1`
-- Input: Previous 10 samples for the six signals (~100ms). This allows enough history and usable events.
+- Input: Previous 10 samples for the six signals (~100ms). This was to balance the tradoff between feeding the models more information but decreasing the number of usable events.
 
 | History (ms) | Usable events (of 73) |
 |---|---|
@@ -156,6 +156,41 @@ The percentages are shares of windows in density limit discharges, split by day.
 ![Alarm timing](open-density-limit-database/outputs/alarm_timing.png)
 
 The boosted trees' alarm is on for 47% of windows in the last 200 ms before the density limit, compared with 5% of earlier windows in the same group of discharges. This suggests they respond to the limit approaching, not just to the type of discharge. However, of the 34 events with data from more than 200 ms before the limit, 8 also set off an alarm that early.
+
+## What signals do the trees need?
+
+To see which signals matter, I hid one signal at a time, trained the trees again without it, and counted how many events they still caught. I also ran a control. I repeated this with five random groupings of the days, because the result depends on which days are used for training and testing.
+
+![Events caught after hiding each signal](open-density-limit-database/outputs/signals_removed.png)
+A dot is one randomised set of days, while the bar is the average of the five. The dashed line is the average with the six signals.
+
+With all six signals, the trees caught 40 events on average (ranging from 38-43 events). Plasma current and density matter most; without them, the average fell to 21-24 events. This makes sense, because they both appear in the Greenwald limit. Furthermore, the Toroidal field matters; without it, the average falls to 32. While the field does affect $q$, it is also a machine setting that differs between event days, so this could be due to the physics or recognition of the day. The data cannot help me determine which is true. Lastly, elongation, minor radius, and triangularity added very little. Removing them changes the average less than the spread between the splits.
+
+## Why do results vary between days?
+
+![Greenwald fraction and change in current on each event day](open-density-limit-database/outputs/event_days.png)
+
+The trees caught 0/10 events on 6 August 2009. Three of the events have too little history (<100 ms) to be caught by any model, so a fairer comparison would be 0/7. The rest of the events began at a low Greenwald fraction (the lowest median of the eight days), so did not look dangerous. 
+
+To test whether the days that the trees had trained on mattered, I repeated the test over five day splits:
+| Was 20 August 2009, the only other 2009 event day, in the training set? | Splits | Events caught on 6 August 2009 |
+|---|---|---|
+| No (used for validation) | 3 | 0, 0, 0 |
+| Yes | 2 | 5, 4 |
+
+![Greenwald fraction in normal and density limit discharges](open-density-limit-database/outputs/greenwald_overlap.png)
+ 
+This is only five splits, but it suggests that the trees need to have seen similar discharges and do not generalise well to new conditions.
+
+On the June 2000 and 2001 days, where the trees performed at their best, the current was already falling before the density limit began. The trees may not have predicted the event, but simply noticed that the current was already changing. I hid the change in current and retrained them. They still caught 39 discharges on average, so were not only relying on the currrent signal. The range was wide (25-47), so this was not conclusive.
+
+## Why does the Greenwald limit perform so badly?
+
+The Greenwald limit caught only 2 of the 73 events. The main reason is that the density limit and normal discharges overlap. Events begin at a median Greenwald fraction of only 0.43 (far below 1), and 30% of normal discharges will go above 0.43 at some point without reaching the density limit. To keep false alarms near 2%, the alarm had to be set at about 0.66,  and only 4 of the 73 events began above that. A lower alarm level would have caught more events, but it would also have stopped many normal discharges.
+
+The Greenwald limit only uses density, plasma current and minor radius. The density limit is also thought to depend on how the plasma edge cools, which is affected by heating power and impurities. Two discharges with the same Greenwald fraction could therefore behave differently. I could not test this, because the dataset does not include heating power, impurities or edge temperature.
+
+The Greenwald limit is still a useful guide to the operating range of a tokamak. It was not designed to warn that a density limit is about to begin, and these results suggest that it is a poor alarm on its own for this dataset.
 
 ## Limitations
 

@@ -1,5 +1,6 @@
-## Repository layout
+# Running the code
 
+## Repository layout
 ```
 density-limit-prediction/
 ├── README.md                      # project overview and results
@@ -15,16 +16,15 @@ density-limit-prediction/
     │   ├── models.py              # neural networks
     │   ├── cross_validate.py      # trains + tests every model
     │   ├── score_cv.py            # events caught, false alarms, warning time
-    │   └── visualise.py           # plots
-    ├── outputs/
-    │   ├── summary.csv
-    │   ├── shot_vs_day.png
+    │   ├── visualise.py           # discharge vs day plot, example discharges
+    │   ├── robustness_plots.py    # years, event days, greenwald overlap, alarm timing
+    │   └── signal_checks.py       # which signals the trees need, how event days differ
+    ├── outputs/                   # figures and result tables
     │   └── discharge_signals/     # example discharge plots
     └── archive/                   # old scripts that had issues
 ```
 
-## Running the models
-Required downloads: Python, NumPy, pandas, scikit-learn, Matplotlib, TensorFlow/Keras.
+## Setup
 
 From `open-density-limit-database/`, install the dependencies:
 
@@ -32,31 +32,55 @@ From `open-density-limit-database/`, install the dependencies:
 python -m pip install -r requirements.txt
 ```
 
+Run all the commands below from the same folder.
+
+## Running the models
+
 See how many events and normal discharges there are per day:
 
 ```bash
 python -m src.explore_data
 ```
 
-Train and test the baselines, split by day:
+Train and test the baselines, split by day and then by discharge:
 
 ```bash
 python -m src.cross_validate --split day
+python -m src.cross_validate --split discharge
 ```
 
 Same for the neural networks (this will take a while!):
 
 ```bash
 python -m src.cross_validate --split day --models cnn gru tcn
+python -m src.cross_validate --split discharge --models cnn gru tcn
 ```
 
-Use `--split discharge` instead to compare with splitting by discharge only, no day involved.
-
-Then score everything and make the plots:
+Then score everything:
 
 ```bash
 python -m src.score_cv
-python -m src.visualise
 ```
 
 Predictions are saved in `outputs/cv/` (not on GitHub), and the scores in `outputs/summary.csv`.
+
+## Making the figures
+
+Run these after the steps above:
+
+```bash
+python -m src.visualise
+python -m src.robustness_plots
+```
+
+This one retrains the boosted trees many times, so it takes a few minutes. It does not need any of the earlier steps:
+
+```bash
+python -m src.signal_checks
+```
+
+| Script | Figures |
+|---|---|
+| `visualise.py` | `shot_vs_day.png`, example discharges |
+| `robustness_plots.py` | `data_by_year.png`, `caught_by_day.png`, `greenwald_overlap.png`, `alarm_timing.png` |
+| `signal_checks.py` | `signals_removed.png`, `event_days.png` |
